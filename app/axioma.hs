@@ -29,7 +29,7 @@ import Circuit.Learn.Ephemeral
   )
 import Circuit.Learn.Fit (fit, forward, loss, toyData)
 import Circuit.Learn.Para (Para (..), forgetPara, liftPara, runPara)
-import Circuit.Machine (scan)
+import Circuit.Channel (scanM)
 import Circuit.Traced (trace)
 import Control.Category (id, (.))
 import Data.List (scanl')
@@ -72,7 +72,7 @@ checkEWMA = do
   let alpha = 0.9
       s0 = 0.0
       expected = ewmaReference alpha s0 gradTrace
-      actual = scan (ewma alpha s0) gradTrace
+      actual = drop 1 (scanM s0 (ewma alpha) gradTrace)
       ok = allNear epsTight expected actual
   report "EWMA vs hand recurrence" ok
   pure ok
@@ -85,7 +85,7 @@ checkAdam = do
       eps = 1e-8
       (g0, gs) = case gradTrace of (x : xs) -> (x, xs); [] -> error "empty trace"
       expected = adamUpdates alpha beta1 beta2 eps (adamReference beta1 beta2 g0 gs)
-      actual = scan (adam alpha beta1 beta2 eps) gradTrace
+      actual = drop 1 (scanM (0, 0, 0) (adam alpha beta1 beta2 eps) gradTrace)
       ok = allNear epsLoose expected actual
   report "Adam vs reference recurrence" ok
   pure ok
@@ -102,7 +102,7 @@ checkAdamDecomposed = do
       eps = 1e-8
 
   -- 1. Decomposed Adam vs direct Adam on same trace
-  let direct = scan (adam alpha beta1 beta2 eps) gradTrace
+  let direct = drop 1 (scanM (0, 0, 0) (adam alpha beta1 beta2 eps) gradTrace)
       decomposed = adamDecomposed alpha beta1 beta2 eps gradTrace
       ok1 = allNear epsLoose direct decomposed
   report "Adam decomposed == direct (output)" ok1
