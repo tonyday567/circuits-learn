@@ -5,13 +5,13 @@
 --   2. Para composition == Loop(,) constant-state slice
 --   3. Adam / EWMA oracles
 --   4. Two-EWMA Adam decomposition
---   5. Toy 2-layer NN fit (loss decreases)
---   6. Ephemeral 'Progress'/'Experience' framing: SGD over a dataset decreases
---      loss.
+--   5. Ephemeral 'Progress'/'Experience' framing: 'sgd' driven through
+--      'learn' and 'improve' on a small linear regression.
 --
 -- Non-zero exit code on any mismatch.
 module Main where
 
+import Circuit.Channel (scanM)
 import Circuit.Learn.Adam
   ( adam,
     adamDecomposed,
@@ -24,12 +24,11 @@ import Circuit.Learn.Ephemeral
   ( Experience (..),
     Progress (..),
     Task (..),
+    improve,
     learn,
     sgd,
   )
-import Circuit.Learn.Fit (fit, forward, loss, toyData)
 import Circuit.Learn.Para (Para (..), forgetPara, liftPara, runPara)
-import Circuit.Channel (scanM)
 import Circuit.Traced (trace)
 import Control.Category (id, (.))
 import Data.List (scanl')
@@ -126,34 +125,6 @@ checkAdamDecomposed = do
   pure (ok1 && ok2 && ok3)
 
 -- ---------------------------------------------------------------------------
--- Toy 2-layer NN fit
--- ---------------------------------------------------------------------------
-
-checkToyFit :: IO Bool
-checkToyFit = do
-  let -- Initial weights: small random-like values
-      w0 = [0.1, -0.2, 0.05, -0.05, 0.3, -0.1, 0.0] :: [Double]
-      steps = 200
-
-  -- Run fit
-  let (_wN, initLoss, finalLoss) = fit steps w0 toyData
-
-  -- 1. Loss decreases
-  let ok1 = finalLoss < initLoss
-  report "Toy fit: loss decreases" ok1
-
-  -- 2. Forward pass produces finite output
-  let y0 = forward w0 1.0
-      ok2 = not (isNaN y0 || isInfinite y0)
-  report "Toy fit: forward pass finite" ok2
-
-  -- 3. Loss is non-negative
-  let ok3 = initLoss >= 0 && finalLoss >= 0
-  report "Toy fit: loss non-negative" ok3
-
-  pure (ok1 && ok2 && ok3)
-
--- ---------------------------------------------------------------------------
 -- Ephemeral Progress / Experience framing
 -- ---------------------------------------------------------------------------
 
@@ -178,19 +149,35 @@ linearGrad _ _ = error "linearGrad: expected [m, b]"
 totalLoss :: [Double] -> [(Double, Double)] -> Double
 totalLoss params dataset = sum (map (linearLoss params) dataset)
 
--- | Check that folding SGD progress over an experience set decreases loss.
+-- | Loss as a performance value where larger is better, for 'improve'.
+linearPerf :: [Double] -> (Double, Double) -> Double
+linearPerf params ex = negate (linearLoss params ex)
+
+-- | Check that folding SGD progress over an experience set decreases loss,
+-- and that 'improve' selects improved parameters but retains the original
+-- parameters when the candidate is worse.
 checkEphemeralSGD :: IO Bool
 checkEphemeralSGD = do
   let dataset = [(0.0, 0.0), (1.0, 2.0), (2.0, 4.0)]
       experience = Experience dataset
       prog = sgd 0.05 linearGrad
+      task = Task linearPerf
       params0 = [0.0, 0.0]
+      paramsEpoch = learn prog experience params0
       paramsN = iterate (learn prog experience) params0 !! 100
       initLoss = totalLoss params0 dataset
+      epochLoss = totalLoss paramsEpoch dataset
       finalLoss = totalLoss paramsN dataset
-      ok = finalLoss < initLoss && finalLoss < 0.01
-  report ("Ephemeral SGD loss (init=" ++ show initLoss ++ ", final=" ++ show finalLoss ++ ")") ok
-  pure ok
+      selected = improve sum prog experience task params0
+      worseProg = sgd (-0.05) linearGrad
+      retained = improve sum worseProg experience task params0
+      okLearn = finalLoss < initLoss && finalLoss < 0.01
+      okImprove = selected == paramsEpoch && epochLoss < initLoss
+      okRetain = retained == params0
+  report ("Ephemeral SGD learn loss (init=" ++ show initLoss ++ ", final=" ++ show finalLoss ++ ")") okLearn
+  report "Ephemeral improve selects lower-loss learned params" okImprove
+  report "Ephemeral improve retains params when candidate is worse" okRetain
+  pure (okLearn && okImprove && okRetain)
 
 -- ---------------------------------------------------------------------------
 -- Para oracles
@@ -261,12 +248,11 @@ main = do
   okEWMA <- checkEWMA
   okAdam <- checkAdam
   okAdamDec <- checkAdamDecomposed
-  okToyFit <- checkToyFit
   okEphemeralSGD <- checkEphemeralSGD
   okAssoc <- checkAssoc
   okId <- checkIdentity
   okConstState <- checkConstantState
-  let allOk = and [okEWMA, okAdam, okAdamDec, okToyFit, okEphemeralSGD, okAssoc, okId, okConstState]
+  let allOk = and [okEWMA, okAdam, okAdamDec, okEphemeralSGD, okAssoc, okId, okConstState]
   if allOk
     then putStrLn "circuits-learn axioma: all checks passed"
     else do

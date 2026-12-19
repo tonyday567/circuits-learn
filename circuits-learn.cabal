@@ -9,11 +9,13 @@ author: Tony Day
 maintainer: tonyday567@gmail.com
 homepage: https://github.com/tonyday567/circuits-learn#readme
 bug-reports: https://github.com/tonyday567/circuits-learn/issues
-synopsis: Adam and EWMA optimisers as Processes
+synopsis: Adam/EWMA optimisers, Ephemeral learning steps, and parameterised morphisms
 description:
   Reference oracles for Adam and exponentially-weighted moving average
-  (EWMA) optimisers expressed as 'Process' coalgebras. Non-zero exit
-  on mismatch with hand recurrences.
+  (EWMA) optimisers expressed as 'Moore' channels, an Ephemeral learning
+  vocabulary with learn/improve/sgd, and read-only parameterised
+  morphisms. Non-zero exit on mismatch with hand recurrences. The fixed
+  toy network example lives in circuits-examples.
 
 build-type: Simple
 tested-with:
@@ -47,7 +49,6 @@ library
   exposed-modules:
     Circuit.Learn.Adam
     Circuit.Learn.Ephemeral
-    Circuit.Learn.Fit
     Circuit.Learn.Para
 
   build-depends:
