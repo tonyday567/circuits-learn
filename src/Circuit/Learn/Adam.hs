@@ -17,7 +17,7 @@ import Data.List (scanl')
 -- | Exponentially weighted moving average as a recurrent 'Moore'. Supply the
 -- initial average as the runner seed; its observation precedes the updates.
 ewma :: Double -> Moore (,) Double (->) Double Double
-ewma alpha = Channel (\(s, x) -> alpha * x + (1 - alpha) * s) (\s -> ((), s))
+ewma alpha = Channel (\(s, x) -> alpha * x + (1 - alpha) * s) (\s -> (s, s))
 
 -- | Direct EWMA recurrence on a list (no 'Moore' overhead).
 -- First element is after first observation.
@@ -33,7 +33,7 @@ ewmaDirect alpha s0 (x0 : xs) = scanl' step (alpha * x0 + (1 - alpha) * s0) xs
 -- Input: gradient. Output: parameter update (not the new parameter).
 -- State: @(m, v, t)@ — first moment, second moment, timestep.
 adam :: Double -> Double -> Double -> Double -> Moore (,) (Double, Double, Int) (->) Double Double
-adam alpha beta1 beta2 eps = Channel (uncurry step) (\s -> ((), extract s))
+adam alpha beta1 beta2 eps = Channel (uncurry step) (\s -> (s, extract s))
   where
     step (m, v, t) g =
       let t' = t + 1
