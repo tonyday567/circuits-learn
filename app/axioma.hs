@@ -29,7 +29,7 @@ import Circuit.Learn.Ephemeral
     sgd,
   )
 import Circuit.Learn.Para (Para (..), forgetPara, liftPara, runPara)
-import Circuit.Traced (trace)
+import Circuit.Trace (trace)
 import Control.Category (id, (.))
 import Data.List (scanl')
 import System.Exit (exitFailure)
