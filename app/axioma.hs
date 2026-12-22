@@ -11,7 +11,7 @@
 -- Non-zero exit code on any mismatch.
 module Main where
 
-import Circuit.Channel (scanM)
+import Circuit.Channel (scan)
 import Circuit.Learn.Adam
   ( adam,
     adamDecomposed,
@@ -71,7 +71,7 @@ checkEWMA = do
   let alpha = 0.9
       s0 = 0.0
       expected = ewmaReference alpha s0 gradTrace
-      actual = drop 1 (scanM s0 (ewma alpha) gradTrace)
+      actual = drop 1 (scan s0 (ewma alpha) gradTrace)
       ok = allNear epsTight expected actual
   report "EWMA vs hand recurrence" ok
   pure ok
@@ -84,7 +84,7 @@ checkAdam = do
       eps = 1e-8
       (g0, gs) = case gradTrace of (x : xs) -> (x, xs); [] -> error "empty trace"
       expected = adamUpdates alpha beta1 beta2 eps (adamReference beta1 beta2 g0 gs)
-      actual = drop 1 (scanM (0, 0, 0) (adam alpha beta1 beta2 eps) gradTrace)
+      actual = drop 1 (scan (0, 0, 0) (adam alpha beta1 beta2 eps) gradTrace)
       ok = allNear epsLoose expected actual
   report "Adam vs reference recurrence" ok
   pure ok
@@ -101,7 +101,7 @@ checkAdamDecomposed = do
       eps = 1e-8
 
   -- 1. Decomposed Adam vs direct Adam on same trace
-  let direct = drop 1 (scanM (0, 0, 0) (adam alpha beta1 beta2 eps) gradTrace)
+  let direct = drop 1 (scan (0, 0, 0) (adam alpha beta1 beta2 eps) gradTrace)
       decomposed = adamDecomposed alpha beta1 beta2 eps gradTrace
       ok1 = allNear epsLoose direct decomposed
   report "Adam decomposed == direct (output)" ok1
